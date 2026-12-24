@@ -56,6 +56,7 @@ def local_multipeak(block_img, radius_ban=3, max_peak_count=np.inf, mean_radius_
 
 # ---- STILL NOT VERIFIED #### METH 19/11/26
 from skimage.feature.peak import ensure_spacing
+from scipy import ndimage as ndi
 def peak_local_kth_max(
     image,
     k=2,

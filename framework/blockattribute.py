@@ -50,6 +50,7 @@ def plot_image_peaks(image, peaks, title="Detected Peaks", cmap='viridis', marke
     plt.show()
 
 class BlockAttribute:
+    
     def __init__(self, block_img, peak_pos=None):
         # ---- Declare Variable
         self.block_img = block_img
@@ -124,6 +125,7 @@ class BlockAttribute:
 
         self.couple_peak = couple_peak
         return couple_peak
+    
     def segment_peaks_watershed(self, adapt_block_size=31, adapt_c=-5):
         """
         Runs marker-based watershed. Assigns the same marker ID to both pos and inv_pos
@@ -184,6 +186,7 @@ class BlockAttribute:
         self.paired_masks = paired_masks # Save the list of separated pair masks
 
         return binary_mask, labeled_clusters, paired_masks
+
     def filter_small_clusters(self, min_size=10):
         """
         Removes clusters that have fewer pixels than min_size.
@@ -221,81 +224,8 @@ class BlockAttribute:
         self.paired_masks = new_paired_masks
 
         return self.segmented_mask, self.labeled_clusters, self.paired_masks
-    def find_orientation(self):
-        """
-        Finds the orientation (0 to 180 degrees) using the original peak coordinates.
-        Sorts the coordinates to ensure a consistent vector direction.
-        """
-        row, col = self.row, self.col
-        couple_peak = self.couple_peak
-        
-        if couple_peak is None:
-            return None
-            
-        orientations = []
-        
-        for index in range(len(couple_peak)):
-            (pos, inv_pos) = couple_peak[index]["position"]
-            
-            # Correct inverse position for center-aligned peaks
-            if pos[0] == (row // 2):
-                inv_pos = (pos[0], col - pos[1])
-            elif pos[1] == (col // 2):
-                inv_pos = (row - pos[0], pos[1])
-            else:
-                inv_pos = (row - pos[0], col - pos[1])
-                
-            # Sorting ensures p1 has a lower or equal row index compared to p2
-            p1, p2 = sorted([pos, inv_pos])
-            
-            # Differences in image coordinates (row=y, col=x)
-            del_row = p2[0] - p1[0]  # dy >= 0 because of sorting
-            del_col = p2[1] - p1[1]  # dx
-            
-            # Compute base angle in radians
-            angle_rad = math.atan2(del_row, del_col)
-            
-            # Convert to degrees and strictly bound between 0 and 180
-            angle_deg = math.degrees(angle_rad) % 180.0
-            
-            couple_peak[index]["orientation"] = angle_deg
-            orientations.append(angle_deg)
-            
-        self.couple_peak = couple_peak
-        self.orientations = orientations
-        
-        return orientations
-    
-    """def find_peak_pos(self, radius_ban=2, max_peak_count=np.inf):
-        # ---- Find peak position from local multipeak. (Better than banning peak)
-        peak_pos = local_multipeak(self.block_img, radius_ban, max_peak_count)
-        self.peak_pos = peak_pos
-        # print(f"Ts peak pos is {peak_pos}")
-        return peak_pos
-    def filter_double_peak(self):
-        # ---- Couple Double peak together
-        peak_pos = self.peak_pos
-        row, col = self.row, self.col
-        couple_peak = {}
-        if peak_pos is None:
-            self.couple_peak = None
-            return None
-        for pos in peak_pos:
-            inv_c_pos = (row-pos[0]-1, col-pos[1]-1) # change to possible list
-            if inv_c_pos in peak_pos:
-                couple_peak[(tuple(pos), inv_c_pos)] = {}
-                continue
-            else:
-                inv_pos_list = [(inv_c_pos[0]+dy, inv_c_pos[1]+dx) for dy in (-1,0,1) for dx in (-1,0,1) if dy or dx]
-                for inv_pos in inv_pos_list:
-                    if inv_pos in peak_pos:
-                        # print(f"Was here btw")
-                        # print((tuple(pos), inv_pos))
-                        couple_peak[(tuple(pos), inv_pos)] = {}
-                        break
-        self.couple_peak = couple_peak
-        return couple_peak
-    """
+
+
     def find_direction(self, is_degree=False):
         row, col = self.row, self.col
         couple_peak = self.couple_peak
@@ -357,10 +287,13 @@ class BlockAttribute:
         d_r = np.sqrt(d_x**2+d_y**2)
         
         return d_r    
+    
     def find_magnitude(self):
         # ---- Pack magnitude into array
         couple_peak = self.couple_peak
         block_img = self.block_img
+        if couple_peak is None:
+            return None
         for index in range(len(couple_peak)):
             (pos, inv_pos) = couple_peak[index]["position"]
             couple_peak[index]["magnitude"] = block_img[pos[0], pos[1]]
@@ -371,6 +304,8 @@ class BlockAttribute:
         # ---- find distance from center
         x_center, y_center = self.x_center, self.y_center
         couple_peak = self.couple_peak
+        if couple_peak is None:
+            return None
         for index in range(len(couple_peak)):
             (pos, inv_pos) = couple_peak[index]["position"]
             d_y = pos[0]-y_center
@@ -404,26 +339,28 @@ class BlockAttribute:
     def getattribute(self):
         return self.couple_peak
     
-def find_orientation(block_img):
+def find_orientation_max_only(block_img):
     BA = BlockAttribute(block_img)
     return BA.find_direction_peak_pos()
-    couple_peak = BA.getattribute()
-    if couple_peak is None or len(couple_peak)==0:
-        # no peak
-        # print(couple_peak)
-        # plot_all(block_img)
-        return None
-    return couple_peak[list(couple_peak)[0]]["angle"]
-def find_frequency(block_img):
+#     couple_peak = BA.getattribute()
+#     if couple_peak is None or len(couple_peak)==0:
+#         # no peak
+#         # print(couple_peak)
+#         # plot_all(block_img)
+#         return None
+#     return couple_peak[list(couple_peak)[0]]["angle"]
+def find_frequency_max_only(block_img):
     BA = BlockAttribute(block_img)
     return BA.find_distance_peak_pos()
 
 
-def find_orientation_support_v(block_img):
+def findAllAttribute(block_img):
     BA = BlockAttribute(block_img)
-    BA.find_peak_pos()
-    BA.filter_double_peak()
-    BA.find_direction()
+    BA.find_peak_pos() # Find all peak using localmultipeak
+    BA.filter_double_peak() # Filter out the same peak, sort from the highest to the lowest peak
+    BA.find_direction() # Find all direction (Orientation)
+    BA.find_distance() # Find all distance (Frequency)
+    BA.find_magnitude() # Find Magnitude
     couple_peak = BA.getattribute()
     return couple_peak
 
