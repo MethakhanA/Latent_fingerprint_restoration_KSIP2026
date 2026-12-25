@@ -75,6 +75,112 @@ def sobelMagnitudeDirection(dy, dx):
     sb_magnitude = np.hypot(dx, dy)
     sb_direction = np.arctan2(dy, dx)
     return sb_magnitude, sb_direction
+
+def splitStartingPoint(startingPointMap):
+    coords = np.argwhere(startingPointMap) # Get where all the starting points are
+    out = np.zeros((len(coords),) + startingPointMap.shape, dtype=bool)
+    for i, idx in enumerate(coords): # For all the starting point
+        out[(i, *tuple(idx))] = True
+    return list(out) # Return a list of np ndarray
+from matplotlib.collections import LineCollection
+def plot_orientation_field(
+    angles: np.ndarray,
+    ax: plt.Axes | None = None,
+    step: int = 1,
+    scale: float = 0.45,
+    color: str = "tab:blue",
+    linewidth: float = 1.5,
+    show_grid_centers: bool = False,
+    invert_y: bool = True,
+) -> plt.Axes:
+    """
+    Plot a 2D orientation field (radians in [0, pi)) from an ndarray.
+
+    Cells with None, np.nan, inf, or masked values are skipped (no orientation drawn).
+
+    Parameters
+    ----------
+    angles : np.ndarray
+        2D array of shape (H, W) containing angles in radians or None/NaN.
+    ax : plt.Axes, optional
+        Target axes. Creates a new figure/axes if None.
+    step : int
+        Subsampling stride along both axes for readability.
+    scale : float
+        Half-length of each drawn segment in cell units (<= 0.5 avoids overlap).
+    color : str
+        Segment color.
+    linewidth : float
+        Segment thickness.
+    show_grid_centers : bool
+        If True, plot faint dots at valid cell centers.
+    invert_y : bool
+        If True, match image/matrix indexing (row 0 at top).
+    """
+    arr = np.asarray(angles)
+    if arr.ndim != 2:
+        raise ValueError(f"Expected a 2D ndarray, got shape {arr.shape}")
+
+    # Normalize None / masked / non-finite entries into a float NaN mask
+    if isinstance(angles, np.ma.MaskedArray):
+        mask = np.ma.getmaskarray(angles)
+        theta = np.where(mask, np.nan, np.asarray(angles.data, dtype=float))
+    elif arr.dtype == object:
+        theta = np.fromiter(
+            (np.nan if v is None else float(v) for v in arr.flat),
+            dtype=float,
+            count=arr.size,
+        ).reshape(arr.shape)
+    else:
+        theta = arr.astype(float, copy=True)
+
+    theta = np.where(np.isfinite(theta), theta, np.nan)
+
+    # Subsample
+    theta_sub = theta[::step, ::step]
+    rows, cols = theta_sub.shape
+    yy, xx = np.mgrid[0:rows, 0:cols]
+    xx = xx * step
+    yy = yy * step
+
+    valid = ~np.isnan(theta_sub)
+    x_v = xx[valid]
+    y_v = yy[valid]
+    t_v = np.mod(theta_sub[valid], np.pi)  # wrap pi -> 0 for axial orientation
+
+    # Unit direction vectors (0 rad -> +x, pi/2 rad -> +y in plot coords)
+    dx = np.cos(t_v) * scale
+    dy = np.sin(t_v) * scale
+
+    segments = np.stack(
+        [
+            np.stack([x_v - dx, y_v - dy], axis=-1),
+            np.stack([x_v + dx, y_v + dy], axis=-1),
+        ],
+        axis=1,
+    )
+
+    if ax is None:
+        _, ax = plt.subplots(figsize=(6, 6))
+
+    lc = LineCollection(segments, colors=color, linewidths=linewidth)
+    ax.add_collection(lc)
+
+    if show_grid_centers and x_v.size > 0:
+        ax.scatter(x_v, y_v, s=8, color=color, alpha=0.5)
+
+    h, w = arr.shape
+    ax.set_xlim(-0.5, w - 0.5)
+    if invert_y:
+        ax.set_ylim(h - 0.5, -0.5)
+    else:
+        ax.set_ylim(-0.5, h - 0.5)
+
+    ax.set_aspect("equal")
+    ax.set_xlabel("x (col)")
+    ax.set_ylabel("y (row)")
+    return ax
+
 if __name__ == "__main__":
     
 
@@ -93,9 +199,9 @@ if __name__ == "__main__":
     from framework.utils.freqfilter import FreqFilter
     from framework.utils.kurtosis import fft_kurtosis
     from framework.utils.plot_all import plot_all
-    out_path = r"C:\work\image_processing\latent_fingerprint\model\data\data_tv"
+    # out_path = r"C:\work\image_processing\latent_fingerprint\model\data\data_tv"
 
-    # out_path = r"D:\work\image_processing\Latent_fingerprint\segment\data\data_b"
+    out_path = r"D:\work\image_processing\Latent_fingerprint\segment\data\data_b"
     # ---- Define Params ----
     o_block_size = 64
     no_block_size = 16
@@ -172,7 +278,7 @@ if __name__ == "__main__":
                 if couple_peak is None:
                     orientation_map[idx][jdx] = None
                     continue
-                # Get the first peak
+                ''' Get Only the First Maximum Peak'''
                 first_peak = couple_peak[0]
                 # Feed Value
                 orientation_map[idx][jdx] = first_peak["angle"]
@@ -183,19 +289,20 @@ if __name__ == "__main__":
         frequency_dy, frequency_dx = intensitySobel(frequency_map)
         magnitude_dy, magnitude_dx = intensitySobel(magnitude_map)
 
-        ##### Show 3 Map
-        # # -- Show Orientation --
-        # plot_all([orientation_map, orientation_dy, orientation_dx], title_list=["Angle Map", "Dy", "Dx"])
-        # # -- Show Frequencies --
-        # plot_all([frequency_map, frequency_dy, frequency_dx], title_list=["Frequency Map", "Dy", "Dx"])
-        # # -- Show Magnitude --
-        # plot_all([magnitude_map, magnitude_dy, magnitude_dx], title_list=["Magnitude Map", "Dy", "Dx"])
+        #### Show 3 Map
+        # -- Show Orientation --
+        plot_all([orientation_map, orientation_dy, orientation_dx], title_list=["Angle Map", "Dy", "Dx"])
+        # -- Show Frequencies --
+        plot_all([frequency_map, frequency_dy, frequency_dx], title_list=["Frequency Map", "Dy", "Dx"])
+        # -- Show Magnitude --
+        plot_all([magnitude_map, magnitude_dy, magnitude_dx], title_list=["Magnitude Map", "Dy", "Dx"])
 
         '''
         Sobel Filter Magnitude Tell Us how large the difference is.
         Sobel Filter Direction Point to the steepest intensity increase.
         cost = a(orient_mag)+b(freq_mag)+c(magnitude_mag) -> Stop Condition: Should be three ifs
         Therefore, the lowest "cost" would be perpendicular to the Gradient Direction.
+        This will give 2 directions for us.
         We Find the estimate direction from
         Select Direction = (a(dO)+b(dF)+c(dM))/3 # Not Exactly /3, Because pi==0 rad & a+b+c == 1
         *** how do we solve getting just a straight line??
@@ -208,3 +315,36 @@ if __name__ == "__main__":
         orientation_mag, orientation_di = sobelMagnitudeDirection(orientation_dy, orientation_dx)
         frequency_mag, frequency_di = sobelMagnitudeDirection(frequency_dy, frequency_dx)
         magnitude_mag, magnitude_di = sobelMagnitudeDirection(magnitude_dy, magnitude_dx)
+        
+        # -- Change to Orientation
+        orientation_di = np.mod(orientation_di, np.pi) # Change from direction (-pi to pi) to orientation (0-pi)
+        frequency_di = np.mod(frequency_di, np.pi)
+        magnitude_di = np.mod(magnitude_di, np.pi)
+        
+        # -- Get direction with lowest change (Orientation, +-90)
+        orientation_lo = np.mod((orientation_di+(np.pi/2)), np.pi)
+        frequency_lo = np.mod((frequency_di+(np.pi/2)), np.pi)
+        magnitude_lo = np.mod((magnitude_di+(np.pi/2)), np.pi)
+        
+        # Now that three maps are completed, let us start the growing algorithm.
+        # Start from starting point in activation map
+        startingPos = np.where(activation_map)
+        
+        for idx in range(len(startingPos)):
+            visitedMap = np.zeros_like(activation_map)
+            rows, cols = startingPos[idx]
+            visitedMap[rows[idx], cols[idx]] = True
+            newlyAdds = [(rows[idx], cols[idx])] # Only newly added blocks
+            costBreak = False # Whether the iteration should end
+            while True:
+                # Find next Direction, should have 2 directions and max of 4 blocks
+                if costBreak: # Check if we should break
+                    break
+                for new in newlyAdds:
+                    new_row, new_col = new # Get new row and col
+                    ori_lo = orientation_lo[new_row, new_col] # Orientation gradient perpendicular direction of that block
+                    freq_lo = frequency_lo[new_row, new_col] # Frequency gradient perpendicular direction of that block
+                    mag_lo = magnitude_lo[new_row, new_col] # Magnitude gradient perpendicular direction of that block
+                    # Magnitude for calculating Cost function
+                    grad_mag = magnitude_mag[new_row, new_col]
+                    
